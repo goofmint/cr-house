@@ -89,7 +89,7 @@ Automatic approvals, risk limits, and per-team / per-path overrides. **Plan requ
 | `max_merge_risk` | `"minimal"` \| `"low"` \| `"moderate"` \| `"high"` \| `"critical"` | — (unrestricted unless some config source sets it) | Highest inclusive merge risk that permits approval. A configured limit requires an assessment covering the current commit. |
 | `max_security_risk` | `"minimal"` \| `"low"` \| `"moderate"` \| `"high"` \| `"critical"` | — (unrestricted) | Highest inclusive security architecture risk that permits approval. **Advanced or above.** Separate from security finding severity. |
 | `allow_author_approval` | boolean | `true` | Allow PR authors to run top-level `@coderabbitai approve` / `@coderabbitai resolve` on their own PRs. When `false`, another reviewer must run them; branch configuration cannot re-enable it. |
-| `overrides` | array | — | Disable approvals or override risk limits by author team, changed paths, or both (both must match when both are set). A matching file applies the override to the whole PR. Any matching disabled override wins; otherwise the strictest explicit limit wins per field. At most 15 distinct teams across all overrides. |
+| `overrides` | array | — | Disable approvals or override risk limits by author team, changed paths, or both (both must match when both are set). A matching file applies the override to the whole PR. Any matching disabled override wins; otherwise, for each limit, the strictest value among the matching overrides' explicitly set limits applies and **replaces** the global limit for that PR (so an override `high` with a global `moderate` permits `high`); a limit omitted from every matching override inherits the global value. At most 15 distinct teams across all overrides. |
 | `overrides[].enabled` | `false` (const) | — | Set to `false` to withhold approval for matching PRs regardless of risk. Omit to use the global setting. Overrides cannot turn on a globally disabled workflow. |
 | `overrides[].teams` | string[] (1–15 items) | — | GitHub teams as `organization/team-slug` (pattern `^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9-]*$`). Team overrides apply only on GitHub. |
 | `overrides[].paths` | string[] (≥ 1 item, each ≥ 1 char) | — | Repository-relative globs with the same syntax as `path_filters` (including `!` exclusions). Renames match both old and new paths. Omit to match all paths. |
@@ -170,7 +170,7 @@ Some tools accept extra options beyond `enabled`:
 
 ## reviews.finishing_touches
 
-One-click agentic actions that polish PRs after review. **Plan requirements:** `autofix` (Fix comments) requires Essentials or above; `unit_tests`, `simplify`, `fix_ci`, `resolve_merge_conflict`, and `custom` recipes require Team or above.
+One-click agentic actions that polish PRs after review. **Plan requirements:** `autofix` (Fix comments) requires Essentials or above; `unit_tests`, `simplify`, `fix_ci`, `resolve_merge_conflict`, and `custom` recipes require Team or above (public non-trial Essentials repos get an open-source exception of 10 custom recipes).
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -409,8 +409,8 @@ These rules derive from the schema's `additionalProperties: false` constraints a
 | `reviews.labeling_instructions` | `label` and `instructions` |
 | `reviews.suggested_reviewers_instructions` | `reviewers` (each with `handle`) and `instructions` |
 | `reviews.finishing_touches.custom` | `name` and `instructions` (min length 1) |
-| `reviews.pre_merge_checks.custom_checks` | `name` and `instructions` (min length 1) |
-| `reviews.post_merge_actions` | `name` and `prompt` (min length 1) |
+| `reviews.pre_merge_checks.custom_checks` | `name` and `instructions` (min length 1); `name` must be unique within the array (exact string match) |
+| `reviews.post_merge_actions` | `name` and `prompt` (min length 1); `name` must be unique within the array (exact string match) |
 | `reviews.auto_approvals.overrides` | none required by schema — `teams` / `paths` scope the override (omit both to match every PR); `enabled: false` or a risk limit gives it an effect |
 | `knowledge_base.code_guidelines.filePatterns` (object form) | `files` and `applyTo` |
 | `code_generation.unit_tests.path_instructions` | `path` and `instructions` |
