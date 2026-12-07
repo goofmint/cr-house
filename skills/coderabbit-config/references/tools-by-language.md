@@ -11,7 +11,7 @@ YAML keys are exact and case-sensitive (note the hyphenated keys `golangci-lint`
 ### JavaScript / TypeScript
 | Tool | YAML key | Config file (used if present) |
 |------|----------|-------------------------------|
-| ESLint | `eslint` | `eslint.config.*`, `.eslintrc*` |
+| ESLint | `eslint` | `eslint.config.*`, `.eslintrc*` (path settable via `config_file`; bundles `@e18e/eslint-plugin`, toggled via `e18e.enabled`, default `true`) |
 | Biome | `biome` | `biome.json`, `biome.jsonc` |
 | Oxlint | `oxc` | **Required — runs only when a config exists and Biome is disabled:** `.oxlintrc.json`, `oxlintrc.json`, `.oxlintrc`, `oxlint.json` |
 | React Doctor | `reactDoctor` | — |
@@ -20,7 +20,7 @@ YAML keys are exact and case-sensitive (note the hyphenated keys `golangci-lint`
 ### Python
 | Tool | YAML key | Config file (used if present) |
 |------|----------|-------------------------------|
-| Ruff | `ruff` | `pyproject.toml`, `ruff.toml`, `.ruff.toml` |
+| Ruff | `ruff` | `pyproject.toml`, `ruff.toml`, `.ruff.toml` (path settable via `config_file`) |
 | Flake8 | `flake8` | **Required — will not run without:** `.flake8` |
 | Pylint | `pylint` | **Required — will not run without:** `.pylintrc`, `pylintrc`, `.pylintrc.toml`, `pylintrc.toml` |
 
@@ -88,13 +88,20 @@ YAML keys are exact and case-sensitive (note the hyphenated keys `golangci-lint`
 |------|----------|-------------------------------|
 | markdownlint | `markdownlint` | `.markdownlint.json` / `.yaml`, `.markdownlint-cli2.*` |
 | LanguageTool | `languagetool` | — (options: `enabled_rules`, `disabled_rules`, `enabled_categories`, `disabled_categories`, `enabled_only`, `level`) |
+| Vale (prose style, `.md` / `.markdown` / `.txt`) | `vale` | **Required — runs only when one exists at the repo root:** `.vale.ini`, `_vale.ini`, `vale.ini`, `.vale`, `_vale` (first match wins); rules and alert levels come from that config, the review profile does not change them |
 | YAMLlint | `yamllint` | `.yamllint`, `.yamllint.yaml` |
 | SQLFluff | `sqlfluff` | **Required per official tools list:** `.sqlfluff`, `setup.cfg`, `tox.ini`, `pep8.ini`, `pyproject.toml` (path settable via `config_file`); per-tool docs describe a temporary fallback config from the review profile and detected dialect — commit `.sqlfluff` to pin the dialect and rules |
+| Squawk (Postgres migration safety) | `squawk` | `.squawk.toml` (searched recursively, used if present); without one, CodeRabbit generates a temporary config from the review profile (`chill`: unsafe migrations, blocking locks, breaking schema changes; `assertive`: also schema-preference rules). Runs only on migration SQL: `**/migrations/*.sql`, `**/migrations/**/*.sql`, `**/migration/**/*.sql`, `**/db/migrate/**/*.sql`, `**/db/migration/**/*.sql`, `**/db/migrations/**/*.sql` |
 | Buf (Protobuf) | `buf` | `buf.yaml` |
 | Regal (Rego) | `regal` | `.regal.yaml` |
 | Prisma Lint | `prismaLint` | **Required — will not run without:** `.prismalintrc.json`, `.prismalintrc`, `.prismalintrc.js`, `.prismalintrc.yaml`, `.prismalintrc.yml`, `prismalint.config.js` |
 | dotenv-linter | `dotenvLint` | official tools list marks a config as required; per-tool docs document no config filenames and default settings for `.env` files |
 | oasdiff (OpenAPI breaking changes) | `oasdiff` | — |
+
+### Hardware description languages
+| Tool | YAML key | Config file (used if present) |
+|------|----------|-------------------------------|
+| Verilator (Verilog / SystemVerilog, `.v` / `.sv`) | `verilator` | — (fixed lint-only invocation; repository plugins, command files and compiler flags are not loaded) |
 
 ### CI/CD
 | Tool | YAML key | Config file (used if present) |
@@ -102,7 +109,7 @@ YAML keys are exact and case-sensitive (note the hyphenated keys `golangci-lint`
 | actionlint (GitHub Actions) | `actionlint` | — |
 | zizmor (GitHub Actions security) | `zizmor` | `zizmor.yml` |
 | CircleCI config checker | `circleci` | **Required:** `.circleci/config.yml` / `.yaml` is both the config and the review target — nothing runs without it |
-| GitHub Checks integration | `github-checks` | — (`timeout_ms` option, 0–900,000, default 90,000) |
+| GitHub Checks integration | `github-checks` | — (`enabled` only) |
 
 ### Security / SAST
 | Tool | YAML key | Config file |
@@ -122,7 +129,7 @@ YAML keys are exact and case-sensitive (note the hyphenated keys `golangci-lint`
 ### Cross-language
 | Tool | YAML key | Config file |
 |------|----------|-------------|
-| ast-grep | `ast-grep` | **Required — runs only when at least one of `rule_dirs`, `essential_rules: true`, or `packages` is configured in `.coderabbit.yaml`** (no `enabled` field; `util_dirs` alone does not trigger it) |
+| ast-grep | `ast-grep` | **Required — runs only when at least one of `rule_dirs`, `essential_rules: true`, or `packages` is configured in `.coderabbit.yaml`** (`util_dirs` alone does not trigger it; `enabled` defaults to `true`) |
 
 ## Config-file guidance for the setup flow
 
@@ -148,8 +155,9 @@ Tools fall into three groups:
    | Shopify CLI (`shopifyThemeCheck`) | Shopify theme | `.theme-check.yml` |
    | smarty-lint (`smartyLint`) | `**/*.tpl` | `smartylint.json` |
    | SQLFluff (`sqlfluff`) | `**/*.sql` | `.sqlfluff` (pins dialect and rules) |
+   | Vale (`vale`) | `**/*.md`, `**/*.markdown`, `**/*.txt` | `.vale.ini` / `_vale.ini` / `vale.ini` / `.vale` / `_vale` at the repo root |
 
    Note: per-tool docs describe an auto-generated fallback config for some of these (OpenGrep, PMD, smarty-lint, SQLFluff, and Clippy/Dotenv Linter run with defaults). Treat the official required list above as authoritative for prompting; where a fallback exists, present "keep auto-generated config" as an alternative to creating the file.
 
-2. **Config optional, honored when present** — ESLint, Biome, Ruff, RuboCop, golangci-lint, detekt, SwiftLint, Stylelint, markdownlint, YAMLlint, TFLint, Checkov, Hadolint, etc. If a config file exists, the tool automatically uses it — confirm with the user that the tool should stay enabled with that config, and whether to pin a non-standard path via `config_file` (only for tools that support the `config_file` option: `swiftlint`, `golangci-lint`, `detekt`, `pmd`, `semgrep`, `sqlfluff`). Stylelint falls back to an auto-generated default `.stylelintrc.json` (extends `stylelint-config-standard-scss`) — offer to commit one for deterministic results.
-3. **No config** — runs out of the box (e.g. Cppcheck, actionlint, oasdiff, OSV Scanner, TruffleHog).
+2. **Config optional, honored when present** — ESLint, Biome, Ruff, RuboCop, golangci-lint, detekt, SwiftLint, Stylelint, markdownlint, YAMLlint, TFLint, Checkov, Hadolint, etc. If a config file exists, the tool automatically uses it — confirm with the user that the tool should stay enabled with that config, and whether to pin a non-standard path via `config_file` (only for tools that support the `config_file` option: `eslint`, `ruff`, `swiftlint`, `golangci-lint`, `detekt`, `pmd`, `semgrep`, `sqlfluff`). Stylelint falls back to an auto-generated default `.stylelintrc.json` (extends `stylelint-config-standard-scss`) and Squawk falls back to a profile-based temporary config when `.squawk.toml` is absent — offer to commit one for deterministic results.
+3. **No config** — runs out of the box (e.g. Cppcheck, actionlint, oasdiff, OSV Scanner, TruffleHog, Verilator).
