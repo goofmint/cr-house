@@ -20,12 +20,13 @@ Use Glob/Bash to check all of the following and record findings:
 - Is it a monorepo? (top-level dirs: `api/`, `backend/`, `frontend/`, `app/`, `web/`, `mobile/`, `ios/`, `android/`, `packages/`, `services/`, `apps/`)
 - Workspace markers: `pnpm-workspace.yaml`, `nx.json`, `lerna.json`, `turbo.json`
 - Per module/root, detect language: Go (`go.mod`), TypeScript (`package.json`+`tsconfig.json`), Rails (`Gemfile`+`app/` or `db/migrate/`), Python (`pyproject.toml`), Rust (`Cargo.toml`), PHP (`composer.json`)
-- DB paths: `db/migrate/`, `*/db/migrate/`, `prisma/migrations/`, `**/migrations/`, `**/*.sql`
+- DB paths: `db/migrate/`, `*/db/migrate/`, `prisma/migrations/`, `**/migrations/`, `**/*.sql` (note separately whether any `.sql` files live under migration directories — `**/migrations/**/*.sql`, `**/migration/**/*.sql`, `**/db/migrate/**/*.sql`, `**/db/migration(s)/**/*.sql` — these trigger Squawk)
 - API specs: `**/openapi.yaml`, `**/swagger.yaml`, `**/openapi.json`, `**/swagger.json`, `api-docs/`, `docs/api/`
-- Markdown: any `.md` files beyond `README.md`
+- Markdown / prose: any `.md` files beyond `README.md`; also `.markdown` / `.txt` files (Vale targets)
+- Hardware description files: `**/*.v`, `**/*.sv` (Verilator targets)
 - Test dirs: `spec/`, `test/`, `tests/`, `__tests__/`, `**/*.test.*`, `**/*.spec.*`
 - Build/vendor/lock-file paths: `dist/`, `build/`, `node_modules/`, `vendor/`, `.venv/`, `.next/`, `target/`, `__pycache__/`, `coverage/`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`
-- **Linter/SAST config files** for the tools relevant to the detected languages (see the "Config file" columns and the group 1 table in `references/tools-by-language.md`): e.g. `eslint.config.*`/`.eslintrc*`, `biome.json`, `.oxlintrc*`, `ruff.toml`/`pyproject.toml`, `.flake8`, `.pylintrc*`/`pylintrc*`, `.rubocop.yml`, `phpstan.neon*`, `phpcs.xml*`, `.golangci.*`, `clippy.toml`/`.clippy.toml`, `detekt.yml`, `.swiftlint.yml`, `.stylelintrc*`, `.sqlfluff`, `.prismalintrc*`/`prismalint.config.js`, `.markdownlint*`, `.yamllint*`, `.tflint.hcl`, `.checkov.yaml`, `.hadolint.yaml`, `semgrep.yml`/`semgrep.config.yml`, `opengrep.yml`, `smartylint.json`, `.theme-check.yml`, `.circleci/config.yml`, `.gitleaks.toml`
+- **Linter/SAST config files** for the tools relevant to the detected languages (see the "Config file" columns and the group 1 table in `references/tools-by-language.md`): e.g. `eslint.config.*`/`.eslintrc*`, `biome.json`, `.oxlintrc*`, `ruff.toml`/`pyproject.toml`, `.flake8`, `.pylintrc*`/`pylintrc*`, `.rubocop.yml`, `phpstan.neon*`, `phpcs.xml*`, `.golangci.*`, `clippy.toml`/`.clippy.toml`, `detekt.yml`, `.swiftlint.yml`, `.stylelintrc*`, `.sqlfluff`, `.prismalintrc*`/`prismalint.config.js`, `.markdownlint*`, `.yamllint*`, `.tflint.hcl`, `.checkov.yaml`, `.hadolint.yaml`, `semgrep.yml`/`semgrep.config.yml`, `opengrep.yml`, `smartylint.json`, `.theme-check.yml`, `.circleci/config.yml`, `.gitleaks.toml`, `.squawk.toml`, `.vale.ini`/`_vale.ini`/`vale.ini`/`.vale`/`_vale` (repo root only)
 
 Present findings to the user before asking any questions.
 
@@ -33,7 +34,7 @@ Present findings to the user before asking any questions.
 
 If `.coderabbit.yaml` already exists, run a **drift analysis** before asking anything:
 
-1. **Schema drift** — validate every key in the existing file against `references/schema.md` / `references/tools-by-language.md`. Flag keys that no longer exist in the current schema, invalid enum values, and fields whose schema default has changed since the file was written (e.g. `poem` is now `false` by default, built-in `pre_merge_checks` no longer have an `enabled` field — use `mode` instead).
+1. **Schema drift** — validate every key in the existing file against `references/schema.md` / `references/tools-by-language.md`. Flag keys that no longer exist in the current schema (anything absent from the references is unknown — propose removing it, or migrating it to its current equivalent when the references document one), invalid enum values, and fields whose schema default has changed since the file was written (e.g. `poem` is now `false` by default).
 2. **Structure drift** — compare the existing `path_instructions` / `path_filters` globs against the current project structure from step 1. Flag entries pointing at directories that no longer exist, modules that were renamed/moved, and newly added modules that have no coverage. Flag `reviews.tools` entries for languages that are no longer present.
 3. Present the drift report and call AskUserQuestion for each category: migrate (rewrite to match the current structure/schema), keep as-is, or remove.
 4. **Preserve all still-valid user customizations.** Do not re-ask questions whose answers are already encoded in the existing file (language, profile, toggled booleans, existing instructions) — only ask about drifted entries and about features the file does not configure yet.
@@ -48,9 +49,9 @@ If `.coderabbit.yaml` already exists, run a **drift analysis** before asking any
 - Q2: Review profile
   - Options: `chill` (balanced, constructive), `assertive` (strict, more feedback — may feel nitpicky), `quiet` (only the most important feedback)
 - Q3: CodeRabbit plan (gates later steps)
-  - Ask: "Which CodeRabbit plan is this repository on? (Finishing touches and pre-merge checks configuration require Pro+ or above)"
-  - Options: `Pro+ or above`, `Pro`, `Lite / Free`, `Not sure`
-  - If `Not sure`, treat as below Pro+ and mention that steps 9–10 can be re-run later.
+  - Ask: "Which CodeRabbit plan is this repository on? (Automatic approvals and built-in pre-merge checks need Essentials or above; most finishing touches, custom checks and post-merge actions need Team or above; security risk limits need Advanced or above. Essentials was previously called Pro, Team was previously called Pro+.)"
+  - Options: `Advanced / Enterprise`, `Team (or Open source repository)`, `Essentials`, `Free / Not sure`
+  - Plan tier reference: `references/schema.md#plan-tiers`. If `Free / Not sure`, treat as below Essentials and mention that steps 3b and 9–11 can be re-run later.
 
 ### 3. Call AskUserQuestion — review settings
 
@@ -61,9 +62,9 @@ Present the following boolean settings grouped by category. **Selecting an item 
 Ask: "Which review settings would you like to toggle from their defaults? (Select = flip from default; unselected = keep default)"
 
 **Workflow settings:**
-- `request_changes_workflow` — Auto-approve PR when all comments are resolved (default: `false`)
-- `commit_status` — Set commit status to pending/success during review (default: `true`)
-- `fail_commit_status` — Set commit status to failure when review finds issues (default: `false`)
+- `auto_approvals.enabled` — Request changes for blocking findings and auto-approve once required threads are resolved, the latest commit is reviewed, pre-merge checks pass and risk limits are satisfied (default: `false`; Essentials or above — omit this item for `Free / Not sure`)
+- `commit_status` — Post the `CodeRabbit` commit status (pending → success) on the latest commit (default: `true`)
+- `fail_commit_status` — Report a review that stops because of an error as failed so a required `CodeRabbit` check blocks merging (default: `false`)
 
 **Summary & overview:**
 - `high_level_summary` — Generate high-level change summary (default: `true`)
@@ -85,12 +86,15 @@ Ask: "Which review settings would you like to toggle from their defaults? (Selec
 
 **Status display:**
 - `review_status` — Post review status messages in the walkthrough (default: `true`)
-- `review_details` — Post review details: ignored files, extra context, etc. (default: `false`)
+- `review_info` — Post review information: configuration used, reviewed commits, skipped files (default: `true`)
+- `review_details` — Post review details: ignored files, extra context, suppressed comments, etc. (default: `false`)
+- `review_progress` — On GitHub Cloud, report each review as a `CodeRabbit` check run; when disabled the commit status is used instead (default: `true`)
 
 **Other:**
 - `poem` — Generate a poem about the changes (default: `false`)
 - `in_progress_fortune` — Post a fortune message while the review is running (default: `true`)
 - `enable_prompt_for_ai_agents` — Include prompt for AI agents in review comments (default: `true`)
+- `slop_detection.include_all_authors` — Run slop detection for collaborators, members and owners too, not only external authors (default: `false`; GitHub only)
 - `early_access` — Enable experimental features (default: `false`)
 - `inheritance` — Enable inheritance from parent configuration (default: `false`)
 
@@ -110,25 +114,48 @@ If `high_level_summary` is enabled (i.e., the user did **not** select it to disa
   - Options: `No — keep in PR description (default)`, `Yes — place in walkthrough section`
   - Only write `high_level_summary_in_walkthrough: true` if "Yes" is selected
 
+#### 3b. auto_approvals follow-up (Essentials or above)
+
+If the user selected `auto_approvals.enabled` in step 3, immediately call AskUserQuestion with the following questions (reference: `references/schema.md#reviewsauto_approvals`). Only write a sub-field when the answer differs from the default / "unset".
+
+- Q1: Minimum blocking severity
+  - Ask: "Which finding severity should be the lowest that blocks automatic approval? (lower severities stay visible as advisory feedback)"
+  - Options: `Keep default blocking behavior`, `major`, `critical`
+  - Write `auto_approvals.min_blocking_severity` only for `major` / `critical`
+- Q2: Maximum merge risk for approval
+  - Ask: "Cap automatic approval at a maximum merge risk? (CodeRabbit withholds approval above this level; it never requests changes because of risk alone)"
+  - Options: `No limit (default)`, `low`, `moderate`, `high` — mention `minimal` and `critical` are also valid if the user wants them
+  - Write `auto_approvals.max_merge_risk` only when a limit is chosen
+- Q3: Other approval behaviors (multiSelect; select = flip from default)
+  - `approve_on_skipped_review` — Also approve when the whole review is intentionally skipped, e.g. draft PR or file limit (default: `false`)
+  - `allow_author_approval` — Let PR authors run `@coderabbitai approve` / `resolve` on their own PRs (default: `true`; select to require another reviewer)
+
+Then ask (free text): "Describe what makes a PR more or less risky to merge in this codebase (leave blank to skip)". Write `reviews.merge_risk_instructions` only if non-empty (max 32,000 chars).
+
+**Advanced / Enterprise only:** additionally ask for a maximum security risk (`No limit (default)`, `low`, `moderate`, `high`; `minimal` / `critical` also valid) → `auto_approvals.max_security_risk`, and for free-text security facts (internet-facing services, tenant isolation, protective controls) → `reviews.security_risk_instructions` (max 3,000 chars). Never write either field for lower plans.
+
+Finally ask: "Add per-team or per-path overrides (withhold approval, or change the risk limits, for matching PRs)?" Options: `No`, `Yes`. If "Yes", collect for each override: `teams` (GitHub `organization/team-slug`, GitHub only, at most 15 distinct teams in total), `paths` (globs in `path_filters` syntax), and either `enabled: false` or override values for `max_merge_risk` / `max_security_risk` (the latter Advanced or above). When both `teams` and `paths` are given, both must match.
+
 ### 4. Call AskUserQuestion — linters & SAST tools
 
 **Immediately after receiving the response above, handle the tools relevant to the languages detected in step 1** (see `references/tools-by-language.md`). All tools are enabled by default, so this step decides config files and opt-outs — not enablement.
 
 Run these sub-steps, each with its own AskUserQuestion call (skip a sub-step when nothing was detected for it):
 
-**4a. Detected tool config files.** For each linter/SAST config file found in step 1, the corresponding CodeRabbit tool picks it up automatically. Call AskUserQuestion (multiSelect) listing each detected config (e.g. `.eslintrc.json → eslint`, `.rubocop.yml → rubocop`): "These linter/SAST configs were detected and will be used by CodeRabbit automatically. Select any tool you want to **disable** instead." Selected tools get `reviews.tools.<key>.enabled: false`; unselected tools stay enabled with their config (write nothing). If a detected config lives at a non-standard path and the tool supports the `config_file` option (`swiftlint`, `golangci-lint`, `detekt`, `pmd`, `semgrep`, `sqlfluff`), offer to pin it via `config_file`.
+**4a. Detected tool config files.** For each linter/SAST config file found in step 1, the corresponding CodeRabbit tool picks it up automatically. Call AskUserQuestion (multiSelect) listing each detected config (e.g. `.eslintrc.json → eslint`, `.rubocop.yml → rubocop`): "These linter/SAST configs were detected and will be used by CodeRabbit automatically. Select any tool you want to **disable** instead." Selected tools get `reviews.tools.<key>.enabled: false`; unselected tools stay enabled with their config (write nothing). If a detected config lives at a non-standard path and the tool supports the `config_file` option (`eslint`, `ruff`, `swiftlint`, `golangci-lint`, `detekt`, `pmd`, `semgrep`, `sqlfluff`), offer to pin it via `config_file`.
 
-**4b. Missing configs — config-required tools.** Go through the **group 1 table in `references/tools-by-language.md`** (ast-grep, CircleCI, Clippy, Dotenv Linter, Flake8, OpenGrep, Oxlint, PHPCS, PHPStan, PMD, Prisma Lint, Pylint, Semgrep, Shopify CLI, smarty-lint, SQLFluff). For each tool whose **trigger file types were detected in step 1** but whose config file is missing, call AskUserQuestion per tool. Examples:
+**4b. Missing configs — config-required tools.** Go through the **group 1 table in `references/tools-by-language.md`** (ast-grep, CircleCI, Clippy, Dotenv Linter, Flake8, OpenGrep, Oxlint, PHPCS, PHPStan, PMD, Prisma Lint, Pylint, Semgrep, Shopify CLI, smarty-lint, SQLFluff, Vale). For each tool whose **trigger file types were detected in step 1** but whose config file is missing, call AskUserQuestion per tool. Examples:
 - SQL files detected, no `.sqlfluff` → SQLFluff
 - Python detected, no `.flake8` / `.pylintrc` → Flake8 / Pylint
 - PHP detected, no `phpstan.neon` / `phpcs.xml` → PHPStan / PHPCS
 - `prisma/` detected, no `.prismalintrc*` → Prisma Lint
+- Markdown / `.txt` files detected, no `.vale.ini` at the repo root → Vale (stays dormant without one; only offer it when the user wants prose style rules)
 - Explain the consequence: without a config the tool stays dormant (or, where the group 1 table notes an auto-generated fallback — e.g. SQLFluff, OpenGrep, PMD, smarty-lint — runs on CodeRabbit's fallback defaults instead of your rules).
 - Options: `Create a default config file (recommended)`, `Keep as is` (label it "keep auto-generated config" for fallback tools), `Disable the tool in .coderabbit.yaml`
 - If "Create": generate a minimal, working default config for that tool (e.g. a `phpstan.neon` with `level` and `paths:` covering the detected source dirs; for `.sqlfluff` ask the SQL dialect — `mysql`, `postgres`, `bigquery`, etc. — or infer it from migration tooling), show it to the user, and write it after confirmation.
 - If "Disable": write `reviews.tools.<key>.enabled: false`.
 
-**4b-2. Missing configs — recommended tools.** For group 2 tools with an auto-generated fallback noted in `references/tools-by-language.md` (currently Stylelint), when their file types were detected (CSS/SCSS) but no config exists, ask whether to commit an explicit config (`.stylelintrc*`) for deterministic rules, keep the auto-generated default, or disable the tool. Same Create/Keep/Disable handling as 4b.
+**4b-2. Missing configs — recommended tools.** For group 2 tools with an auto-generated fallback noted in `references/tools-by-language.md` (currently Stylelint and Squawk), when their file types were detected (CSS/SCSS for Stylelint; `.sql` files under migration directories for Squawk) but no config exists, ask whether to commit an explicit config (`.stylelintrc*` / `.squawk.toml`) for deterministic rules, keep the auto-generated default, or disable the tool. Same Create/Keep/Disable handling as 4b. Only offer Squawk when the migrations are Postgres.
 
 **4c. Default-off tools.** Check `references/tools-by-language.md` for tools that are disabled by default in the current schema. As of the current schema **all tools default to enabled**, so this sub-step is usually a no-op — but if the reference lists any default-off tool relevant to the project, call AskUserQuestion asking whether to enable it, and write `reviews.tools.<key>.enabled: true` only if the user opts in.
 
@@ -237,48 +264,56 @@ Apply any requested edits.
 Present detected build/vendor/lock-file paths as a multiSelect.
 Ask: "Confirm paths to exclude from review. Add or remove as needed."
 
-### 9. Call AskUserQuestion — finishing_touches (Pro+ only)
+### 9. Call AskUserQuestion — finishing_touches (Essentials or above)
 
-**Skip this step entirely (and do not write any `finishing_touches` YAML) unless the user answered `Pro+ or above` in step 2 Q3.** Reference: https://docs.coderabbit.ai/finishing-touches
+**Skip this step entirely (and do not write any `finishing_touches` YAML) if the user answered `Free / Not sure` in step 2 Q3.** Reference: https://docs.coderabbit.ai/finishing-touches
 
 Call AskUserQuestion: "Configure finishing touches (one-click post-review actions)?" Options: `Yes — configure now`, `No — keep defaults`. If "No", write nothing and go to step 10.
 
-If "Yes", call AskUserQuestion (multiSelect) with the same flip-from-default semantics as step 3:
+If "Yes", call AskUserQuestion (multiSelect) with the same flip-from-default semantics as step 3. On `Essentials`, offer **only** `autofix`; the other items require Team or above:
 
-- `docstrings` — Generate docstrings follow-up PRs (default: **enabled**; select to disable)
-- `unit_tests` — Generate unit test suggestions (default: **enabled**; select to disable)
-- `autofix` — 🪄 Autofix checkboxes / `@coderabbitai autofix` (default: **enabled**; select to disable)
-- `simplify` — ✨ Simplify code (default: **disabled**; select to enable)
+- `autofix` — 🪄 Fix comments checkboxes / `@coderabbitai fix comments` (default: **enabled**; select to disable)
+- `unit_tests` — Generate unit tests (default: **enabled**; select to disable) — Team or above
+- `simplify` — ✨ Simplify code (default: **disabled**; select to enable) — Team or above
+- `fix_ci` — Fix failing CI via `@coderabbitai fix-ci` (GitHub / Azure DevOps; default: **enabled**; select to disable) — Team or above
+- `resolve_merge_conflict` — `@coderabbitai resolve merge conflict` (GitHub / GitLab; default: **enabled**; select to disable) — Team or above
 
-Then ask: "Add custom finishing-touch recipes? (up to 5, triggered via `@coderabbitai run <recipe name>`)" Options: `Yes`, `No`.
-If "Yes", collect for each recipe: `name` (1–100 chars) and `instructions` (1–10,000 chars). Reject additions beyond 5 items.
+**Team or above only:** then ask: "Add custom finishing-touch recipes? (Team: up to 10, Advanced / Enterprise: up to 20; triggered via `@coderabbitai run <recipe name>`)" Options: `Yes`, `No`.
+If "Yes", collect for each recipe: `name` (1–100 chars) and `instructions` (1–10,000 chars). Reject additions beyond the plan limit (10 on Team, 20 otherwise; the schema itself caps at 20).
 
-### 10. Call AskUserQuestion — pre_merge_checks (Pro+ only)
+### 10. Call AskUserQuestion — pre_merge_checks (Essentials or above)
 
-**Skip this step entirely (and do not write any `pre_merge_checks` YAML) unless the user answered `Pro+ or above` in step 2 Q3.** Reference: https://docs.coderabbit.ai/pr-reviews/pre-merge-checks
+**Skip this step entirely (and do not write any `pre_merge_checks` YAML) if the user answered `Free / Not sure` in step 2 Q3.** Reference: https://docs.coderabbit.ai/pr-reviews/pre-merge-checks
 
 Call AskUserQuestion: "Configure pre-merge checks (quality gates before merging)?" Options: `Yes — configure now`, `No — keep defaults`. If "No", write nothing and go to step 11.
 
 If "Yes":
 
-1. Call AskUserQuestion (multiSelect): "Which built-in checks do you want to change from the default `warning` mode?" — `docstrings` (docstring coverage, default threshold 80%), `title`, `description`, `issue_assessment`.
-2. For each selected check, ask its `mode`: `off`, `warning` (default), `error` (blocks merge when `request_changes_workflow` is enabled). Built-in checks have **no `enabled` field** — only write the `mode` (and sub-fields) for checks changed from the default.
-   - For `docstrings`: also ask whether to change `threshold` (0–100, default 80).
+1. Call AskUserQuestion (multiSelect): "Which built-in checks do you want to change from the default `warning` mode?" — `title`, `description`, `issue_assessment`.
+2. For each selected check, ask its `mode`: `off`, `warning` (default), `error` (blocks merge when `auto_approvals.enabled` is `true`). Built-in checks have **no `enabled` field** — only write the `mode` (and sub-fields) for checks changed from the default.
    - For `title`: also ask for optional `requirements` free text (e.g. "imperative verb, under 50 characters").
-3. Ask: "Add custom pre-merge checks? (up to 50; natural-language pass/fail criteria)" If yes, collect for each: `name` (1–50 chars), `instructions` (1–10,000 chars, deterministic pass/fail criteria), `mode` (default `warning`). Reject additions beyond 50 items.
+3. **Team or above only:** ask: "Add custom pre-merge checks? (Team: up to 10, Advanced / Enterprise: up to 20; natural-language pass/fail criteria)" If yes, collect for each: `name` (1–50 chars), `instructions` (1–10,000 chars, deterministic pass/fail criteria), `mode` (default `warning`). Reject additions beyond the plan limit (the schema itself caps at 50).
 4. Ask: "Restrict overriding failed checks to requested reviewers only? (default: no)" — only write `override_requested_reviewers_only: true` if yes.
 
-### 11. Validate YAML against schema
+### 11. Call AskUserQuestion — post_merge_actions (Team or above)
+
+**Skip this step entirely (and do not write any `post_merge_actions` YAML) unless the user answered `Team (or Open source repository)` or `Advanced / Enterprise` in step 2 Q3.** Reference: `references/schema.md#reviewspost_merge_actions`
+
+Call AskUserQuestion: "Add custom post-merge actions (agentic tasks CodeRabbit runs after a PR is merged, up to 5)?" Options: `No`, `Yes`.
+If "Yes", collect for each action: `name` (1–100 chars, unique) and `prompt` (1–10,000 chars, deterministic instructions). Reject additions beyond 5 items. Do not write `enabled: true` (it is the default).
+
+### 12. Validate YAML against schema
 
 Before showing or writing the final YAML, run through this checklist mentally:
 
 1. **No unknown keys** — every field name exists in `references/schema.md` or `references/tools-by-language.md` (schema enforces `additionalProperties: false`)
-2. **String length constraints** — `path_instructions[].instructions` ≤ 20,000 chars; `labeling_instructions[].instructions` ≤ 3,000 chars; see `references/schema.md#validation-rules` for the full list (`tone_instructions` was already validated at Q&A input time in step 2)
-3. **Array size limits** — `finishing_touches.custom` ≤ 5 items; `pre_merge_checks.custom_checks` ≤ 50 items; `linked_repositories` ≤ 20 items
-4. **Valid enum values** — `language` is a valid ISO locale; `profile` is `quiet`, `chill`, or `assertive`; `mode` fields use `off`/`warning`/`error`; `scope` fields use `local`/`global`/`auto`
-5. **Required fields present** — each `path_instructions` entry has both `path` and `instructions`; each `labeling_instructions` entry has both `label` and `instructions`; each `finishing_touches.custom` / `pre_merge_checks.custom_checks` entry has `name` and `instructions`
-6. **Numeric ranges** — `pre_merge_checks.docstrings.threshold` is between 0 and 100; `knowledge_base.learnings.approval_delay` is an integer between 0 and 30
-7. **No `enabled` under built-in pre-merge checks** — `pre_merge_checks.docstrings/title/description/issue_assessment` are controlled via `mode` only
+2. **String length constraints** — `path_instructions[].instructions` ≤ 20,000 chars; `labeling_instructions[].instructions` ≤ 3,000 chars; `merge_risk_instructions` ≤ 32,000 chars; `security_risk_instructions` ≤ 3,000 chars; see `references/schema.md#validation-rules` for the full list (`tone_instructions` was already validated at Q&A input time in step 2)
+3. **Array size limits** — `finishing_touches.custom` ≤ 20 items; `pre_merge_checks.custom_checks` ≤ 50 items; `post_merge_actions` ≤ 5 items; `auto_approvals.overrides[].teams` 1–15 items; `linked_repositories` ≤ 20 items (plan limits in `references/schema.md#plan-tiers` are lower — warn when exceeded)
+4. **Valid enum values** — `language` is a valid ISO locale; `profile` is `quiet`, `chill`, or `assertive`; `mode` fields use `off`/`warning`/`error`; `scope` fields use `local`/`global`/`auto`; `min_blocking_severity` is `major`/`critical`; `max_merge_risk` / `max_security_risk` use `minimal`/`low`/`moderate`/`high`/`critical`
+5. **Required fields present** — each `path_instructions` entry has both `path` and `instructions`; each `labeling_instructions` entry has both `label` and `instructions`; each `finishing_touches.custom` / `pre_merge_checks.custom_checks` entry has `name` and `instructions`; each `post_merge_actions` entry has `name` and `prompt`
+6. **Numeric ranges** — `knowledge_base.learnings.approval_delay` is an integer between 0 and 30
+7. **No `enabled` under built-in pre-merge checks** — `pre_merge_checks.title/description/issue_assessment` are controlled via `mode` only
+8. **Plan gating** — `auto_approvals.max_security_risk` and `security_risk_instructions` only on Advanced / Enterprise; `post_merge_actions`, custom recipes and custom checks only on Team or above; `auto_approvals.overrides[].enabled` is only ever `false`
 
 **If any check fails:**
 - List all validation errors with the specific field path and the violated constraint (e.g., "`path_instructions[0].instructions` exceeds 20,000-character limit")
@@ -303,12 +338,13 @@ Before showing or writing the final YAML, run through this checklist mentally:
    - All other review settings from step 3 belong under `reviews:`.
 8. Include only the `path_instructions` confirmed in step 7.
 9. Include only the `path_filters` confirmed in step 8.
-10. **`finishing_touches` / `pre_merge_checks` (steps 9–10)**: only write when the user is on Pro+ or above AND chose to configure them; within them, only write values that differ from schema defaults (e.g. `simplify.enabled: true`, a `mode` changed from `warning`, a non-default `threshold`).
+10. **`finishing_touches` / `pre_merge_checks` / `post_merge_actions` (steps 9–11)**: only write when the user's plan allows them (see each step's gate) AND the user chose to configure them; within them, only write values that differ from schema defaults (e.g. `simplify.enabled: true`, a `mode` changed from `warning`).
+10a. **`auto_approvals` (steps 3 and 3b)**: write `auto_approvals.enabled: true` only when toggled; write sub-fields (`min_blocking_severity`, `max_merge_risk`, `max_security_risk`, `approve_on_skipped_review: true`, `allow_author_approval: false`, `overrides`) and `merge_risk_instructions` / `security_risk_instructions` only when the user chose a non-default value in step 3b.
 11. **Update mode (step 1a)**: apply the migrate/keep/remove decisions from the drift report; never silently drop or rewrite still-valid entries the user chose to keep.
 12. **Schema compliance (pre-generation)**:
     - For `reviews.tools`, use only keys listed in `references/tools-by-language.md` — no other tool names are valid.
-    - If the user's `tone_instructions` input exceeds 250 characters during the Q&A phase (step 2), warn at that point and ask them to shorten it before proceeding. Step 11 will not re-check this field.
-    - If adding a custom array item (`finishing_touches.custom` max 5, `pre_merge_checks.custom_checks` max 50, or `knowledge_base.linked_repositories` max 20) would exceed its array size limit, reject the addition and inform the user of the limit.
+    - If the user's `tone_instructions` input exceeds 250 characters during the Q&A phase (step 2), warn at that point and ask them to shorten it before proceeding. Step 12 will not re-check this field.
+    - If adding a custom array item (`finishing_touches.custom` max 20, `pre_merge_checks.custom_checks` max 50, `post_merge_actions` max 5, or `knowledge_base.linked_repositories` max 20) would exceed its array size limit — or the lower plan limit from `references/schema.md#plan-tiers` — reject the addition and inform the user of the limit.
     - Official schema reference: https://www.coderabbit.ai/integrations/schema.v2.json
 
 Show the final YAML to the user before writing.
