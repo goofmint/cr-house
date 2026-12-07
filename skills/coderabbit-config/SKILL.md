@@ -52,6 +52,7 @@ If `.coderabbit.yaml` already exists, run a **drift analysis** before asking any
   - Ask: "Which CodeRabbit plan is this repository on? (Automatic approvals and built-in pre-merge checks need Essentials or above; most finishing touches, custom checks and post-merge actions need Team or above; security risk limits need Advanced or above. Essentials was previously called Pro, Team was previously called Pro+.)"
   - Options: `Advanced / Enterprise`, `Team (or Open source repository)`, `Essentials`, `Free / Not sure`
   - Plan tier reference: `references/schema.md#plan-tiers`. If `Free / Not sure`, treat as below Essentials and mention that steps 3b and 9–11 can be re-run later.
+  - **If `Essentials`:** immediately ask one follow-up: "Is this repository public and not on a trial? (Public non-trial Essentials repositories get an open-source exception of up to 10 custom finishing-touch recipes and 10 custom pre-merge checks.)" Options: `Yes — public, not a trial`, `No — private or trial`. Record the answer as the **Essentials open-source exception**; it unlocks only the custom recipe and custom check questions in steps 9 and 10 (limit 10 each), nothing else.
 
 ### 3. Call AskUserQuestion — review settings
 
@@ -116,7 +117,7 @@ If `high_level_summary` is enabled (i.e., the user did **not** select it to disa
 
 #### 3b. auto_approvals follow-up (Essentials or above)
 
-If the user selected `auto_approvals.enabled` in step 3, **or** (update mode) the existing `.coderabbit.yaml` already has `auto_approvals.enabled: true`, immediately call AskUserQuestion with the following questions (reference: `references/schema.md#reviewsauto_approvals`). In update mode skip every question whose field is already set in the existing file and keep those values unchanged; ask only about the risk limits, behaviors, instructions and overrides that are not configured yet. Only write a sub-field when the answer differs from the default / "unset".
+**Skip this step entirely if the user answered `Free / Not sure` in step 2 Q3** — in that case leave any existing `auto_approvals` block unchanged (step 1a, item 4) and ask nothing. Otherwise, if the user selected `auto_approvals.enabled` in step 3, **or** (update mode) the existing `.coderabbit.yaml` already has `auto_approvals.enabled: true`, immediately call AskUserQuestion with the following questions (reference: `references/schema.md#reviewsauto_approvals`). In update mode skip every question whose field is already set in the existing file and keep those values unchanged; ask only about the risk limits, behaviors, instructions and overrides that are not configured yet. Only write a sub-field when the answer differs from the default / "unset".
 
 - Q1: Minimum blocking severity
   - Ask: "Which finding severity should be the lowest that blocks automatic approval? (lower severities stay visible as advisory feedback)"
@@ -279,8 +280,8 @@ If "Yes", call AskUserQuestion (multiSelect) with the same flip-from-default sem
 - `fix_ci` — Fix failing CI via `@coderabbitai fix-ci` (GitHub / Azure DevOps; default: **enabled**; select to disable) — Team or above
 - `resolve_merge_conflict` — `@coderabbitai resolve merge conflict` (GitHub / GitLab; default: **enabled**; select to disable) — Team or above
 
-**Team or above only:** then ask: "Add custom finishing-touch recipes? (Team: up to 10, Advanced / Enterprise: up to 20; triggered via `@coderabbitai run <recipe name>`)" Options: `Yes`, `No`.
-If "Yes", collect for each recipe: `name` (1–100 chars) and `instructions` (1–10,000 chars). Reject additions beyond the plan limit (10 on Team, 20 otherwise; the schema itself caps at 20).
+**Team or above, or Essentials with the open-source exception (step 2 Q3):** then ask: "Add custom finishing-touch recipes? (Essentials public repos and Team: up to 10, Advanced / Enterprise: up to 20; triggered via `@coderabbitai run <recipe name>`)" Options: `Yes`, `No`. Skip this question for every other Essentials repository.
+If "Yes", collect for each recipe: `name` (1–100 chars) and `instructions` (1–10,000 chars). Reject additions beyond the plan limit (10 on Team or under the Essentials exception, 20 otherwise; the schema itself caps at 20).
 
 ### 10. Call AskUserQuestion — pre_merge_checks (Essentials or above)
 
@@ -293,7 +294,7 @@ If "Yes":
 1. Call AskUserQuestion (multiSelect): "Which built-in checks do you want to configure (change the `mode`, or add title requirements)?" — `title`, `description`, `issue_assessment`.
 2. For each selected check, ask its `mode`: `off`, `warning` (default), `error` (blocks merge when `auto_approvals.enabled` is `true`). Built-in checks have **no `enabled` field** — write `mode` only when it differs from `warning`.
    - For `title`: also ask for optional `requirements` free text (e.g. "imperative verb, under 50 characters"). Write `title.requirements` whenever it is non-empty, **even if `title.mode` stays at the default `warning`** (then write only `requirements`, not `mode`).
-3. **Team or above only:** ask: "Add custom pre-merge checks? (Team: up to 10, Advanced / Enterprise: up to 20; natural-language pass/fail criteria)" If yes, collect for each: `name` (1–50 chars), `instructions` (1–10,000 chars, deterministic pass/fail criteria), `mode` (default `warning`). Reject additions beyond the plan limit (the schema itself caps at 50).
+3. **Team or above, or Essentials with the open-source exception (step 2 Q3):** ask: "Add custom pre-merge checks? (Essentials public repos and Team: up to 10, Advanced / Enterprise: up to 20; natural-language pass/fail criteria)" Skip this question for every other Essentials repository. If yes, collect for each: `name` (1–50 chars), `instructions` (1–10,000 chars, deterministic pass/fail criteria), `mode` (default `warning`). Reject additions beyond the plan limit (10 on Team or under the Essentials exception, 20 otherwise; the schema itself caps at 50).
 4. Ask: "Restrict overriding failed checks to requested reviewers only? (default: no)" — only write `override_requested_reviewers_only: true` if yes.
 
 ### 11. Call AskUserQuestion — post_merge_actions (Team or above)
@@ -315,7 +316,7 @@ Before showing or writing the final YAML, run through this checklist mentally:
 5a. **Unique names** — no two entries share the same `name` (exact string match) within `post_merge_actions`, `pre_merge_checks.custom_checks`, or `finishing_touches.custom`; on a duplicate, report it and ask the user to rename before writing
 6. **Numeric ranges** — `knowledge_base.learnings.approval_delay` is an integer between 0 and 30
 7. **No `enabled` under built-in pre-merge checks** — `pre_merge_checks.title/description/issue_assessment` are controlled via `mode` only
-8. **Plan gating** — `auto_approvals.max_security_risk` and `security_risk_instructions` only on Advanced / Enterprise; `post_merge_actions`, custom recipes and custom checks only on Team or above; `auto_approvals.overrides[].enabled` is only ever `false`
+8. **Plan gating** — `auto_approvals.max_security_risk` and `security_risk_instructions` only on Advanced / Enterprise; `post_merge_actions` only on Team or above; custom recipes and custom checks only on Team or above or under the Essentials open-source exception (max 10); `auto_approvals.overrides[].enabled` is only ever `false`
 
 **If any check fails:**
 - List all validation errors with the specific field path and the violated constraint (e.g., "`path_instructions[0].instructions` exceeds 20,000-character limit")
